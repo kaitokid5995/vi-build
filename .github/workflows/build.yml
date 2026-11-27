@@ -1,0 +1,53 @@
+# VI Translator for older processors (without AVX2): builds v1.4.4 without the offline translator
+name: Build VI Translator for old CPU
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: vi-translator/vi-translator-desktop
+          ref: v1.4.4
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Remove the offline translator and the auto-update
+        shell: python
+        run: |
+          from pathlib import Path
+
+          def patch(file, old, new):
+              p = Path(file)
+              text = p.read_text(encoding="utf-8")
+              assert text.count(old) == 1, f"{file}: expected text not found"
+              p.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+
+          # ONNX Runtime needs AVX2: leave it out
+          patch("src-tauri/Cargo.toml",
+                'vi-translator-core = { path = "../core", features = ["offline"] }\n', "")
+          # the official update would bring the crashing build back
+          patch("src-tauri/src/updater.rs",
+                "    clean_up();\n    std::thread::sleep",
+                "    clean_up();\n    if true {\n        return;\n    }\n    std::thread::sleep")
+
+      - name: Build
+        shell: bash
+        working-directory: src-tauri
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          cargo build --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vi-translator-old-cpu
+          path: target/release/vi-translator.exe
+          if-no-files-found: error
