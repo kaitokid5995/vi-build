@@ -1,4 +1,4 @@
-# VI Translator for older processors (without AVX2): no offline translator, modern theme by Abdullah.
+# VI Translator for older processors (without AVX2): the original app, without the offline translator.
 # Based on VI Translator (AGPL-3.0): https://github.com/vi-translator/vi-translator-desktop
 name: Build VI Translator for old CPU
 
@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version, e.g. v1.5.0"
-        required: true
-        default: v1.5.0
+        description: "Leave empty for the newest version, or write one like v1.6.5"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -18,14 +18,29 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
+      - name: Pick the version
+        id: pick
+        shell: bash
+        env:
+          WANTED: ${{ inputs.version }}
+        run: |
+          v="$WANTED"
+          if [ -z "$v" ]; then
+            v=$(git ls-remote --tags --refs https://github.com/vi-translator/vi-translator-desktop 'v*' |
+              sed 's#.*refs/tags/##' | grep -E '^v[0-9]+[.][0-9]+[.][0-9]+$' | sort -V | tail -n 1)
+          fi
+          test -n "$v"
+          echo "Building $v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v5
         with:
           repository: vi-translator/vi-translator-desktop
-          ref: ${{ inputs.version }}
+          ref: ${{ steps.pick.outputs.version }}
           submodules: recursive
           persist-credentials: false
 
-      - name: Remove the offline translator and the auto-update
+      - name: Make it run on older processors
         shell: python
         run: |
           from pathlib import Path
@@ -44,119 +59,30 @@ jobs:
                 "    clean_up();\n    std::thread::sleep",
                 "    clean_up();\n    if true {\n        return;\n    }\n    std::thread::sleep")
 
-      - name: Apply the new design
-        shell: python
-        run: |
-          THEME = r"""
-          /* ===== Modern theme - design by Abdullah ===== */
-          :root {
-            --bg: #f4f6fb; --panel: #ffffff; --panel-2: #eef1f8; --panel-3: #e0e5f1; --line: #e3e7f1;
-            --text: #131a2a; --muted: #667089; --sunset: linear-gradient(135deg, #6366f1, #06b6d4);
-            --accent-ui: #4f46e5; --accent-soft: rgba(79, 70, 229, .10); --neon: #0891b2; --stage: #0b0f19;
-            --radius: 20px; --radius-sm: 12px; --ctl-h: 40px;
-            --shadow: 0 1px 2px rgba(19, 26, 42, .05), 0 16px 40px -20px rgba(19, 26, 42, .22);
-            --glow: 0 8px 22px -8px rgba(99, 102, 241, .75);
-          }
-          :root[data-theme="dark"] {
-            --bg: #080b12; --panel: #10141f; --panel-2: #171d2b; --panel-3: #232b3d; --line: #212838;
-            --text: #eef2ff; --muted: #8e99b3; --accent-ui: #8b93ff; --accent-soft: rgba(129, 140, 248, .15);
-            --neon: #22d3ee; --ok: #34d399; --stage: #05070c;
-            --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 20px 44px -22px rgba(0, 0, 0, .85);
-          }
-          body { background: radial-gradient(900px 420px at 85% -10%, rgba(99, 102, 241, .16), transparent 60%),
-            radial-gradient(700px 380px at 0% 110%, rgba(6, 182, 212, .12), transparent 60%), var(--bg); }
-          html[lang="ar"] body { font-family: "Cairo", "Tajawal", "Segoe UI", sans-serif; font-size: 14.5px; }
-
-          /* floating header */
-          header { height: 66px; margin: 10px 10px 0; border: 1px solid var(--line); border-radius: var(--radius);
-            background: color-mix(in srgb, var(--panel) 88%, transparent); box-shadow: var(--shadow); }
-          header::after { display: none; }
-          .logo { width: 42px; height: 42px; border-radius: 14px; box-shadow: var(--glow); }
-          .brand .name { font-size: 16px; }
-          .brand-meta { display: flex; align-items: center; gap: 6px; direction: ltr; }
-          .brand .by { font-size: 11px; font-weight: 700; background: var(--sunset); -webkit-background-clip: text;
-            background-clip: text; color: transparent; }
-          .modes { padding: 4px; border-radius: 14px; }
-          .modes button { border-radius: 11px; padding: 7px 16px; }
-          .modes button.active, .switch input:checked + .track { background: var(--sunset); box-shadow: var(--glow); }
-          .pill, .lang-pick, .icon-btn { border-radius: 12px; }
-
-          /* floating panels */
-          body[data-mode="setup"] main { gap: 10px; padding: 10px; grid-template-columns: 96px 390px minmax(0, 1fr); }
-          .rail, aside { border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-          aside { overflow: hidden; }
-          .stage { padding: 0; }
-          .rail { padding: 10px 8px; gap: 6px; }
-          .rail button { border-radius: 16px; padding: 11px 4px; transition: background .18s, color .18s, transform .18s; }
-          .rail button:hover { transform: translateY(-1px); }
-          .rail button.active { background: var(--sunset); color: #fff; box-shadow: var(--glow); }
-          .rail button.active::before { display: none; }
-          .tab { padding: 22px 22px 30px; }
-          .tab > h3:first-child, .tab > .lock-note + h3 { font-size: 22px; font-weight: 800; }
-
-          /* controls and cards */
-          select, input[type="text"], input[type="password"], input[type="number"] { background-color: var(--panel-2); border-color: transparent; }
-          .btn { border-radius: var(--radius-sm); }
-          .toolbar .btn:first-child, #add-area-2, .btn.primary { box-shadow: var(--glow); }
-          .callout { border-inline-start: 0; border: 1px solid var(--line); border-radius: 14px; }
-          .engine { padding: 14px; border-radius: 16px; background: var(--panel-2); border-color: transparent; }
-          .engine.active { border-color: var(--accent-ui); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent-ui); }
-          .card, .glance, .look-opt { border-radius: 18px; }
-          .viewport { background-image: radial-gradient(120% 80% at 50% 120%, rgba(99, 102, 241, .22), transparent 60%); }
-          .empty b, .preview-off svg { color: #7dd3fc; }
-          .log-head { text-transform: none; letter-spacing: 0; font-size: 13px; }
-          .rec { background: #dc2626; }
-          @media (max-width: 1180px) { .brand-text .name, .brand .version { display: none; } }
-          @media (prefers-reduced-motion: reduce) { .rail button { transition: none; } .rail button:hover { transform: none; } }
-          /* narrow window: keep the header and the panels inside it */
-          @media (max-width: 1250px) {
-            header { gap: 8px; padding: 0 10px; } .hd-start, .hd-end { gap: 6px; }
-            .chips { gap: 10px; margin: 0; } .chips .switch { font-size: 12px; gap: 5px; }
-            .hd-sep, .saved:empty, .modes button svg { display: none; } .saved { min-width: 0; }
-            .modes { margin: 0; } .modes button { padding: 6px 10px; }
-            .lang-pick select { max-width: 92px; }
-            .hd-mid .pill { padding: 4px 9px; } .hd-mid #status-text { display: none; }
-            body[data-mode="setup"] main { grid-template-columns: 86px 340px minmax(0, 1fr); }
-          }
-          """
-
-          LOGO = r"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#06b6d4"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#g)"/><path d="M17 47 32 16l15 31M23 37h18" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          """
-
-          from pathlib import Path
-
-          def patch(file, old, new):
-              p = Path(file)
-              text = p.read_text(encoding="utf-8")
-              assert text.count(old) == 1, f"{file}: expected text not found"
-              p.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
-
-          patch("ui/index.html", '<img class="logo" src="logo.png" alt="" />', '<img class="logo" src="logo.svg" alt="" />')
-          patch("ui/index.html", '<span id="app-version" class="version"></span></div>',
-                '<span class="brand-meta"><span class="by" title="Based on VI Translator (AGPL-3.0)">Design by Abdullah</span><span id="app-version" class="version"></span></span></div>')
-          patch("src-tauri/src/main.rs", 'format!("VI Translator {}", env!("CARGO_PKG_VERSION"))',
-                'format!("VI Translator {} - Design by Abdullah", env!("CARGO_PKG_VERSION"))')
-          Path("ui/logo.svg").write_text(LOGO, encoding="utf-8", newline="\n")
-          with open("ui/style.css", "a", encoding="utf-8", newline="\n") as f:
-              f.write(THEME)
-
       - name: Set the version number
         shell: python
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.pick.outputs.version }}
         run: |
           import os, re
           from pathlib import Path
 
           v = os.environ["VERSION"].lstrip("v")
-          assert re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", v), "write the version like v1.5.0"
+          assert re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", v), "write the version like v1.6.5"
           p = Path("Cargo.toml")
           text, n = re.subn(r'(?m)^version = "[^"]*"', f'version = "{v}"', p.read_text(encoding="utf-8"), count=1)
           assert n == 1, "version line not found"
           p.write_text(text, encoding="utf-8", newline="\n")
+          # the same places the official build writes the version to
+          for file, pattern, new in (("core/Cargo.toml", r'(?m)^version = "[^"]*"', f'version = "{v}"'),
+                                     ("src-tauri/tauri.conf.json", r'"version": "[^"]*"', f'"version": "{v}"')):
+              q = Path(file)
+              q.write_text(re.sub(pattern, new, q.read_text(encoding="utf-8"), count=1), encoding="utf-8", newline="\n")
 
       - name: Build
         shell: bash
+        env:
+          VIT_RELEASE: "1"
         working-directory: src-tauri
         run: |
           rustup toolchain install stable --profile minimal
@@ -165,6 +91,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: vi-translator-abdullah
+          name: vi-translator-${{ steps.pick.outputs.version }}
           path: target/release/vi-translator.exe
           if-no-files-found: error
