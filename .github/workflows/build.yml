@@ -54,6 +54,13 @@ jobs:
           # ONNX Runtime needs AVX2: leave it out
           patch("src-tauri/Cargo.toml",
                 'vi-translator-core = { path = "../core", features = ["offline"] }\n', "")
+          # version 2 reads the game pages with PaddleOCR, which also needs AVX2: use Windows' own reader instead
+          main = Path("src-tauri/src/main.rs")
+          m = main.read_text(encoding="utf-8")
+          a = '#[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]\nmod ocr_paddle;\n#[cfg(all(target_os = "macos", target_arch = "x86_64"))]\n#[path = "ocr_paddle_none.rs"]\nmod ocr_paddle;'
+          if a in m:
+              main.write_text(m.replace(a, '#[path = "ocr_paddle_none.rs"]\nmod ocr_paddle;'), encoding="utf-8", newline="\n")
+              patch("src-tauri/Cargo.toml", 'oar-ocr = "0.11.0"\n', "")
           # the official update would bring the crashing build back
           patch("src-tauri/src/updater.rs",
                 "    clean_up();\n    std::thread::sleep",
